@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Website Content Generator</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#17202a;--muted:#5d6876;--line:#d8dde4;--accent:#2457d6}
+@media (prefers-color-scheme:dark){:root{--bg:#11151a;--card:#1a2027;--text:#e9edf2;--muted:#9ba6b4;--line:#2e3741;--accent:#7ea2ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,sans-serif;padding:24px}
+main{max-width:720px;margin:0 auto}
+h1{font-size:1.6rem;margin:0 0 4px}
+p.sub{color:var(--muted);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:16px}
+label{display:block;font-weight:600;margin:12px 0 4px}
+label:first-child{margin-top:0}
+input,textarea,select{width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 11px}
+button{font:inherit;border-radius:8px;border:1px solid var(--accent);padding:9px 18px;cursor:pointer;background:var(--accent);color:var(--card);margin-top:16px}
+button.alt{background:transparent;color:var(--accent);margin-right:8px}
+button:disabled{opacity:.5;cursor:default}
+h2{font-size:1.15rem;margin:24px 0 0;border-top:1px solid var(--line);padding-top:16px}
+#details{margin-bottom:16px}
+#questions label{margin-top:12px}
+fieldset{border:0;padding:0;margin:12px 0 0}
+legend{font-weight:600;padding:0;margin-bottom:4px}
+label.opt{display:inline-block;font-weight:400;margin:4px 16px 0 0}
+label.opt input{width:auto}
+#out{white-space:pre-wrap;overflow-wrap:anywhere}
+#status,#fillmsg{color:var(--muted);margin:8px 0 0}
+mark{background:#ffe58a;color:#17202a;border-radius:3px;padding:0 2px}
+mark.todo{background:transparent;color:var(--accent);outline:1px dashed var(--accent)}
+.hint{font-weight:400;color:var(--muted);font-size:.85rem}
+#retry{margin-left:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>Website Content Generator</h1>
+<p class="sub">Fill in a few basics and get content for every page of your website.</p>
+<form class="card" id="form">
+<label for="name">Website name</label><input id="name" required maxlength="100">
+<label for="category">Category of website</label><select id="category"><option>Hotel, resort or camping</option><option>Restaurant or cafe</option><option>Online shop</option><option>Education or coaching</option><option>Health or wellness</option><option>Travel and tourism</option><option>Business services</option><option>Portfolio or personal</option><option>Other</option></select>
+<label for="about">Which services do you offer? (separate with commas)</label><textarea id="about" rows="4" required maxlength="1000" placeholder="Example: cottages, rooms, camping"></textarea>
+<label for="facts">Facts about your business</label><textarea id="facts" rows="6" maxlength="4000" placeholder="Location, what makes you special, room types, prices, facilities, nearby places, your story, rules"></textarea>
+<label for="email">Email</label><input id="email" type="email" maxlength="200">
+<label for="phone">Phone number</label><input id="phone" type="tel" maxlength="30">
+<label for="address">Address</label><textarea id="address" rows="2" maxlength="300"></textarea>
+<label for="count">How many pages do you want?</label><input id="count" type="number" min="1" max="10" value="5">
+<fieldset><legend>Which pages?</legend>
+<label class="opt"><input type="checkbox" name="pages" value="Home" checked> Home</label>
+<label class="opt"><input type="checkbox" name="pages" value="About us" checked> About us</label>
+<label class="opt"><input type="checkbox" name="pages" value="Services" checked> Services</label>
+<label class="opt"><input type="checkbox" name="pages" value="Contact" checked> Contact</label>
+<label class="opt"><input type="checkbox" name="pages" value="FAQ" checked> FAQ</label>
+<label class="opt"><input type="checkbox" name="pages" value="Gallery"> Gallery</label>
+<label class="opt"><input type="checkbox" name="pages" value="Pricing"> Pricing</label>
+<label class="opt"><input type="checkbox" name="pages" value="Booking"> Booking</label>
+<label class="opt"><input type="checkbox" name="pages" value="Terms and conditions"> Terms and conditions</label>
+<label class="opt"><input type="checkbox" name="pages" value="Privacy policy"> Privacy policy</label>
+</fieldset>
+<label for="extra">Additional pages you want</label><input id="extra" maxlength="300" placeholder="Example: Nearby places, House rules">
+<fieldset><legend>Do you want a separate page for each service?</legend>
+<label class="opt"><input type="radio" name="each" value="no" checked> No</label>
+<label class="opt"><input type="radio" name="each" value="yes"> Yes, one extra page per service</label>
+</fieldset>
+<label for="lang">Language</label><select id="lang"><option>English</option><option>Hindi</option><option>Hinglish</option></select>
+<button id="go" type="submit" >Generate pages</button>
+<p id="status"></p>
+<button class="alt" id="retry" type="button" hidden>Retry failed pages</button>
+</form>
+<section class="card" id="result" hidden>
+<div id="out"></div>
+<form id="details" hidden>
+<h2>Add your details</h2>
+<p class="sub">The AI did not know these details, so it left a blank like [Year established] in the text. Type an answer and press the button: every blank is replaced and shown in yellow. Leave anything blank that you don't know.</p>
+<div id="questions"></div>
+<button type="submit">Add details to content</button>
+<p id="fillmsg"></p>
+</form>
+<button class="alt" id="copy" type="button">Copy</button><button class="alt" id="save" type="button">Download .txt</button>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+// How many pages are written at the same time. More is faster, but free API keys allow only a few requests per minute.
+const AT_ONCE=4;
+const BLANK=/\[[^\[\]\n]{1,80}\]/g;
+const norm=k=>k.slice(1,-1).trim().toLowerCase();
+let pageList=[],results=[],answers=new Map(),running=false;
+
+// ---------- Content and the blanks the AI could not fill ----------
+function combined(){return results.filter(Boolean).map(t=>t.trim()).join("\n\n\n");}
+function render(){
+  const out=$("out"),text=combined();out.textContent="";
+  let last=0;
+  for(const m of text.matchAll(BLANK)){
+    out.append(text.slice(last,m.index));
+    const v=answers.get(norm(m[0]));
+    const mk=document.createElement("mark");
+    if(v){mk.textContent=v;}else{mk.textContent=m[0];mk.className="todo";}
+    out.append(mk);last=m.index+m[0].length;
+  }
+  out.append(text.slice(last));
+}
+function showQuestions(){
+  const text=combined(),list=$("questions");
+  const counts=new Map(),labels=new Map();
+  for(const m of text.match(BLANK)||[]){const k=norm(m);counts.set(k,(counts.get(k)||0)+1);if(!labels.has(k))labels.set(k,m.slice(1,-1).trim());}
+  // Keep what is already typed in the boxes.
+  for(const i of list.querySelectorAll("input"))if(i.value.trim())answers.set(i.dataset.key,i.value.trim());
+  list.textContent="";
+  $("details").hidden=!counts.size;
+  for(const [k,n] of counts){
+    const label=document.createElement("label"),input=document.createElement("input"),small=document.createElement("span");
+    label.textContent=labels.get(k)+" ";
+    small.className="hint";small.textContent=`(appears ${n} time${n>1?"s":""})`;
+    input.dataset.key=k;input.value=answers.get(k)||"";
+    label.append(small,input);list.append(label);
+  }
+}
+$("details").addEventListener("submit",e=>{
+  e.preventDefault();
+  let filled=0,places=0;const text=combined();
+  for(const i of $("questions").querySelectorAll("input")){
+    const v=i.value.trim();
+    if(v){answers.set(i.dataset.key,v);filled++;places+=(text.match(BLANK)||[]).filter(m=>norm(m)===i.dataset.key).length;}
+    else answers.delete(i.dataset.key);
+  }
+  render();
+  $("fillmsg").textContent=filled?`Done: ${filled} detail${filled>1?"s":""} put into ${places} place${places>1?"s":""} in your content (shown in yellow). Copy and Download include them.`:"Type at least one answer first.";
+  const first=$("out").querySelector("mark:not(.todo)");
+  if(first)first.scrollIntoView({behavior:"smooth",block:"center"});
+});
+
+// ---------- Pages ----------
+const boxes=()=>[...document.querySelectorAll('input[name="pages"]')];
+const chosen=()=>boxes().filter(b=>b.checked).map(b=>b.value);
+$("count").addEventListener("input",()=>{
+  const n=Math.floor(Number($("count").value));
+  if(n>=1&&n<=10)boxes().forEach((b,i)=>b.checked=i<n);
+});
+boxes().forEach(b=>b.addEventListener("change",()=>$("count").value=chosen().length));
+const allPages=()=>chosen().concat($("extra").value.split(",").map(v=>v.trim()).filter(Boolean));
+const each=()=>document.querySelector('input[name="each"]:checked').value;
+
+async function writePage(page,pages){
+  const input={page,pages};
+  for(const id of ["name","category","about","facts","email","phone","address","lang"])input[id]=$(id).value;
+  const r=await fetch("/api/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(input)});
+  let data;
+  try{data=await r.json();}catch{throw new Error("The server sent an invalid answer (status "+r.status+").");}
+  if(!r.ok)throw new Error(data.error||"Error "+r.status);
+  return data;
+}
+
+async function run(indexes){
+  if(running)return;running=true;
+  $("go").disabled=true;$("retry").hidden=true;$("result").hidden=false;
+  const start=Date.now();let next=0,done=0;const failed=[],cut=[];
+  const tick=()=>{$("status").textContent=`Writing ${indexes.length} page${indexes.length>1?"s":""}, ${AT_ONCE} at a time: ${done} done (${Math.round((Date.now()-start)/1000)} s)…`;};
+  tick();const timer=setInterval(tick,1000);
+  async function worker(){
+    while(next<indexes.length){
+      const i=indexes[next++],page=pageList[i];
+      let ok=false,lastErr="";
+      for(let tryNo=0;tryNo<2&&!ok;tryNo++){ // one automatic retry per page
+        try{
+          const r=await writePage(page,pageList);
+          results[i]=r.text;if(r.truncated)cut.push(page);ok=true;
+        }catch(err){lastErr=err instanceof TypeError?"can't reach the server":err.message;}
+      }
+      if(!ok)failed.push({i,page,lastErr});
+      done++;tick();render(); // pages appear in the right order as they finish
+    }
+  }
+  await Promise.all(Array.from({length:Math.min(AT_ONCE,indexes.length)},worker));
+  clearInterval(timer);
+  const secs=Math.round((Date.now()-start)/1000);
+  render();showQuestions(); // questions come only at the end
+  let msg=`Finished in ${secs} s: ${indexes.length-failed.length} of ${indexes.length} pages written.`;
+  if(cut.length)msg+=" Cut short: "+cut.join(", ")+".";
+  if(failed.length){msg+=" Not written: "+failed.map(f=>`${f.page} (${f.lastErr})`).join(", ")+".";$("retry").hidden=false;$("retry").dataset.idx=failed.map(f=>f.i).join(",");}
+  if(!$("details").hidden)msg+=" Some details are missing: answer them at the bottom.";
+  $("status").textContent=msg;
+  $("go").disabled=false;running=false;
+}
+
+$("form").addEventListener("submit",e=>{
+  e.preventDefault();
+  const services=each()==="yes"?$("about").value.split(",").map(v=>v.trim()).filter(Boolean).map(v=>"Service page: "+v):[];
+  const pages=allPages().concat(services).slice(0,20);
+  if(!pages.length){$("status").textContent="Select or type at least one page.";return;}
+  pageList=pages;results=new Array(pages.length);$("details").hidden=true;$("fillmsg").textContent="";
+  run(pages.map((_,i)=>i));
+});
+$("retry").onclick=()=>run($("retry").dataset.idx.split(",").map(Number));
+
+$("copy").onclick=async()=>{
+  try{await navigator.clipboard.writeText($("out").textContent);$("copy").textContent="Copied";}
+  catch{$("copy").textContent="Select the text to copy";}
+  setTimeout(()=>$("copy").textContent="Copy",2000);
+};
+$("save").onclick=()=>{
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([$("out").textContent],{type:"text/plain"}));
+  a.download="website-content.txt";a.click();URL.revokeObjectURL(a.href);
+};
+</script>
+</body>
+</html>
